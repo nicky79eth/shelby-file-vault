@@ -4,12 +4,13 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextRequest, NextResponse } from "next/server";
 import { getBucket, getS3 } from "@/lib/s3";
 import { ensureSchema, getSql } from "@/lib/db";
-import { getSessionAddress } from "@/lib/session";
+import { getSessionAddress, hasValidOrigin } from "@/lib/session";
 
 export const runtime = "nodejs";
 const MAX_SIZE = 50 * 1024 * 1024;
 
 export async function POST(request: NextRequest) {
+  if (!hasValidOrigin(request)) return NextResponse.json({ error: "Invalid origin." }, { status: 403 });
   const owner = await getSessionAddress(request);
   if (!owner) return NextResponse.json({ error: "Sign in with your wallet first." }, { status: 401 });
   try {
