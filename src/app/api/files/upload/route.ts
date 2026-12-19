@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
     await ensureSchema();
     const sql = getSql();
     await sql`INSERT INTO vault_files (id, owner_address, object_key, file_name, content_type, size_bytes, expires_at)
-      VALUES (${id}, ${owner}, ${objectKey}, ${name}, ${type}, ${size}, ${expiresAt})`;
+      VALUES (${id}, ${owner}, ${objectKey}, ${name}, ${type}, ${size}, ${expiresAt ? expiresAt.toISOString() : null})`;
     const command = new PutObjectCommand({ Bucket: getBucket(), Key: objectKey, ContentType: type });
     const uploadUrl = await getSignedUrl(getS3(), command, { expiresIn: 600 });
     return NextResponse.json({ id, uploadUrl, objectKey, headers: { "Content-Type": type } });
