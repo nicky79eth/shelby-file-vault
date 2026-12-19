@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
     if (!signatureResult.valid) return NextResponse.json({ error: "Wallet signature is invalid." }, { status: 401 });
 
     const expected = JSON.parse(savedInput) as AptosSignInInput;
-    const messageResult = verifySignInMessage({
+    const messageResult = await verifySignInMessage({
       input: output.input,
       expected,
       publicKey: output.publicKey,
