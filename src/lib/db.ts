@@ -1,13 +1,19 @@
 import "server-only";
 import { neon } from "@neondatabase/serverless";
 
-if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not configured.");
-export const sql = neon(process.env.DATABASE_URL);
+type SqlClient = ReturnType<typeof neon>;
+let client: SqlClient | undefined;
+export function getSql(): SqlClient {
+  if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not configured.");
+  client ??= neon(process.env.DATABASE_URL);
+  return client;
+}
 
 let schemaReady: Promise<void> | undefined;
 export function ensureSchema() {
   if (!schemaReady) {
     schemaReady = (async () => {
+      const sql = getSql();
       await sql`CREATE TABLE IF NOT EXISTS vault_files (
         id TEXT PRIMARY KEY,
         owner_address TEXT NOT NULL,
