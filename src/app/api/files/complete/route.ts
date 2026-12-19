@@ -1,4 +1,4 @@
-import { HeadObjectCommand } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextRequest, NextResponse } from "next/server";
 import { getBucket, getS3 } from "@/lib/s3";
 import { ensureSchema, getSql } from "@/lib/db";
@@ -17,7 +17,11 @@ export async function POST(request: NextRequest) {
     const [file] = await sql`SELECT object_key, size_bytes FROM vault_files WHERE id = ${id} AND owner_address = ${owner} AND status = 'pending'`;
     if (!file) return NextResponse.json({ error: "Upload record not found." }, { status: 404 });
     const head = await getS3().send(new HeadObjectCommand({ Bucket: getBucket(), Key: String(file.object_key) }));
-    if (Number(head.ContentLength) !== Number(file.size_bytes)) return NextResponse.json({ error: "Uploaded file size does not match." }, { status: 400 });
+    if (Number(head.ContentLength) !== Number(file.size_bytes)) {
+      await getS3().send(new DeleteObjectCommand({ Bucket: getBucket(), Key: String(file.object_key) }));
+      await sql`DELETE FROM vault_files WHERE id = ${id} AND owner_address = ${owner}`;
+      return NextResponse.json({ error: "Uploaded file size does not match; the object was removed." }, { status: 400 });
+    }
     await sql`UPDATE vault_files SET status = 'complete' WHERE id = ${id} AND owner_address = ${owner}`;
     return NextResponse.json({ success: true });
   } catch (error) {
