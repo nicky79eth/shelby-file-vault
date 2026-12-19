@@ -8,7 +8,8 @@ import WalletButton from "@/components/WalletButton";
 import type { StoredFile } from "@/types/file";
 
 export default function Home() {
-  const { connected } = useWallet();
+  const { connected, account } = useWallet();
+  const walletAddress = account?.address.toString().toLowerCase();
   const [files, setFiles] = useState<StoredFile[]>([]);
   const [ready, setReady] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
@@ -19,8 +20,9 @@ export default function Home() {
     try {
       const sessionResponse = await fetch("/api/auth/session", { cache: "no-store" });
       const session = await sessionResponse.json();
-      setAuthenticated(Boolean(session.authenticated));
-      if (!session.authenticated) {
+      const ownsSession = Boolean(session.authenticated && connected && walletAddress && session.address === walletAddress);
+      setAuthenticated(ownsSession);
+      if (!ownsSession) {
         setFiles([]);
         setError(undefined);
         return;
@@ -37,7 +39,7 @@ export default function Home() {
     }
   }
 
-  useEffect(() => { void loadVault(); }, []);
+  useEffect(() => { void loadVault(); }, [connected, walletAddress]);
 
   function addFile(file: StoredFile) {
     setFiles((current) => [file, ...current]);
