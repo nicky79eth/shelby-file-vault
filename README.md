@@ -1,154 +1,62 @@
 # Shelby File Vault
 
-A polished, open-source file storage dApp for the Shelby Protocol. Users connect an Aptos wallet, sign their own upload transaction, discover blobs owned by their wallet, copy blob names, and open files in Shelby Explorer.
+A Next.js file vault using Shelby's S3-compatible beta storage, Neon PostgreSQL for file metadata, and Aptos wallet sign-in to isolate each user's files.
 
-**Shelby application category:** `Infra / Tooling`
-https://shelby-file-vault.vercel.app
+## Architecture
 
-## What is included
+- **Storage:** Shelby S3 Beta. The browser uploads directly to S3 using short-lived presigned URLs.
+- **Metadata:** Neon PostgreSQL. File records are always queried using the authenticated wallet address.
+- **Authentication:** Sign in with Aptos (SIWA). The server verifies the wallet signature and issues an HttpOnly, Secure-in-production session cookie.
+- **Authorization:** Every list, download, and delete endpoint derives the owner from the verified session. A client-supplied wallet address is never used as authorization.
+- **Limits:** 50 MB per file; presigned upload URLs expire after 10 minutes; download URLs expire after 5 minutes.
 
-- Next.js App Router, TypeScript, Tailwind CSS
-- Drag-and-drop or file-picker upload
-- File validation and a configurable size limit
-- Wallet-based Shelby blob discovery combined with browser metadata
-- File list with copy, view, and remove actions
-- Aptos wallet adapter with Petra and compatible wallets
-- User-signed Shelby uploads through `@shelby-protocol/react`
-- No backend signer or private key custody
-- Responsive, accessible UI with loading and error states
+## Required environment variables
 
-> Uploads require a connected Aptos wallet, a Shelby Client API key, and the network assets required for storage and gas.
+Set these in Vercel Project Settings → Environment Variables (and in `.env.local` for local development):
 
-## Quick start
+| Variable | Description |
+| --- | --- |
+| `DATABASE_URL` | Neon PostgreSQL connection string |
+| `AUTH_SECRET` | Random secret, at least 32 characters |
+| `SHELBY_S3_ENDPOINT` | `https://s3.beta.shelby.xyz` |
+| `SHELBY_S3_REGION` | `default` |
+| `SHELBY_S3_BUCKET` | Your Shelby bucket name |
+| `SHELBY_S3_ACCESS_KEY_ID` | Shelby S3 access key ID |
+| `SHELBY_S3_SECRET_ACCESS_KEY` | Shelby S3 secret key |
 
-Requirements: Node.js 20.9 or newer and npm.
+Never prefix storage credentials or database secrets with `NEXT_PUBLIC_`. Never commit real credentials.
+
+Generate `AUTH_SECRET` with `openssl rand -base64 32`.
+
+## Shelby bucket CORS
+
+The browser sends file bytes directly to the S3 endpoint. Configure the bucket's CORS policy to allow your deployed app origin (and localhost for development), `PUT`, and the `Content-Type` request header. Do not use a wildcard origin for a production private vault. If the Shelby beta console exposes a CORS configuration, use the exact Vercel production domain and your preview domain as needed.
+
+## Neon database
+
+Create a Neon project and copy its pooled PostgreSQL connection string into `DATABASE_URL`. The application creates the `vault_files` table and index automatically on the first API request; no manual SQL migration is required.
+
+## Local development
 
 ```bash
-git clone https://github.com/nicky79eth/shelby-file-vault.git
-cd shelby-file-vault
 npm install
-copy .env.example .env.local
+cp .env.example .env.local
 npm run dev
 ```
 
-Add your Shelby Client key to `.env.local`, then open https://shelby-file-vault.vercel.app
+Fill in every value in `.env.local` before using the API. The first successful API request initializes the database schema.
 
-## Enable real Shelby uploads
+## Deployment checklist
 
-The upload path follows Shelby's official React SDK flow: the app requests a signature from the connected wallet, registers the blob commitment, uploads the bytes, and returns the owner and retrieval URL.
+1. Add all seven environment variables to Vercel for Production and Preview as appropriate.
+2. Configure Shelby bucket CORS for the deployed origin.
+3. Redeploy after setting environment variables.
+4. Connect an Aptos wallet. Petra supports the SIWA sign-in flow; the user must press **Verify** after connecting.
+5. Upload a small test file, download it, then test delete.
+6. Test with a second wallet and confirm it cannot see or access the first wallet's files.
 
-1. Install Petra or another Aptos wallet supported by the wallet adapter.
-2. Select ShelbyNet and fund the wallet with ShelbyNet APT and ShelbyUSD.
-3. Create a **Client** API key in Geomi and allow `http://localhost:3000`.
-4. Copy `.env.example` to `.env.local`.
-5. Set:
+## Important behavior
 
-```dotenv
-NEXT_PUBLIC_SHELBYNET_API_KEY=your_client_api_key
-```
-
-6. Restart `npm run dev`, upload a small test file, then use **View** to retrieve it.
-
-The client key is restricted by allowed Web App URLs and is intended for frontend use. Never use a Server key or wallet private key in a `NEXT_PUBLIC_` variable.
-
-## How it works
-
-```text
-Choose or drop a file
-        ↓
-Connect Petra and choose a file
-        ↓
-Create a safe blob name and encode bytes
-        ↓
-Request the transaction signature from Petra
-        ↓
-Upload with Shelby React SDK
-        ↓
-Save richer non-sensitive metadata in localStorage
-        ↓
-Sync the connected wallet's blob metadata from Shelby
-```
-
-Local removal only removes the dashboard entry; it does not delete an uploaded Shelby blob.
-
-## Project structure
-
-```text
-src/
-├── app/
-│   ├── globals.css            # Tailwind plus the visual system
-│   ├── layout.tsx
-│   └── page.tsx               # dashboard and localStorage state
-├── components/
-│   ├── AppProviders.tsx
-│   ├── FileList.tsx
-│   ├── UploadBox.tsx
-│   └── WalletButton.tsx
-├── lib/
-│   ├── format.ts
-│   └── shelby-browser.ts      # browser Shelby client
-└── types/file.ts
-```
-
-## Commands
-
-```bash
-npm run dev     # local development
-npm run lint    # ESLint checks
-npm run build   # production build
-npm run start   # run the production build
-```
-
-## Deployment
-
-Deploy to any Node-compatible Next.js host. For Vercel:
-
-1. Import this repository.
-2. Add the environment variables from `.env.example`.
-3. Add `NEXT_PUBLIC_SHELBYNET_API_KEY` using your restricted Client key.
-4. Deploy and test a small upload.
-
-Add the deployed Vercel domain to the Client key's allowed Web App URLs, then redeploy. The app never receives the user's private key.
-
-## Roadmap
-
-- Encrypted client-side uploads
-- Multi-file upload with progress
-- Permission-controlled sharing
-- Expiration renewal and on-chain delete
-
-## Shelby application form
-
-**Project name**
-
-Shelby File Vault
-
-**Category**
-
-Infra / Tooling
-
-**Project description**
-
-Shelby File Vault is a decentralized file management dApp that lets users upload, discover, track, and retrieve digital assets through a clean web dashboard. The MVP provides wallet-signed uploads, connected-wallet blob discovery, locally enriched metadata, Shelby blob identifiers, search and direct Explorer links.
-
-**How do you use Shelby?**
-
-Shelby is the application's core storage layer. File bytes are uploaded through the Shelby React and TypeScript SDKs after the user signs with an Aptos wallet. The dashboard queries blob metadata associated with the connected wallet and combines it with non-sensitive local metadata such as the original MIME type. Users can search their collection and open each blob in Shelby Explorer.
-
-## Security notes
-
-- `.env.local` and other environment files are ignored by Git.
-- No private key is stored or transmitted by the app.
-- The API rejects empty and oversized files.
-- Filenames are normalized before becoming blob names.
-- Wallet signatures are requested by the installed wallet; the app never handles private keys.
-
-## References
-
-- [Shelby TypeScript SDK](https://docs.shelby.xyz/sdks/typescript)
-- [Shelby file upload guide](https://docs.shelby.xyz/sdks/typescript/node/guides/uploading-file)
-- [Shelby React dApp example](https://docs.shelby.xyz/sdks/react/guides/dapp-example)
-
-## License
-
-MIT
+- The selected expiration date is stored as metadata/reminder only. It does **not** automatically delete an S3 object. Configure a Shelby lifecycle rule or implement a scheduled cleanup worker if automatic deletion is required.
+- Old ShelbyNet blobs are not migrated by this app. ShelbyNet has been retired; upload files again to the new bucket.
+- The app does not expose S3 credentials to the browser. Only presigned URLs are returned for the specific object and operation.
