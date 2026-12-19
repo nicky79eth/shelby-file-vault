@@ -6,14 +6,7 @@ export type StoredFile = {
   uploadedAt: string;
   expiresAt?: string;
   blobName: string;
-  ownerAddress?: string;
-  transactionHash?: string;
+  ownerAddress: string;
   url?: string;
-  provider: "demo" | "shelby";
-  syncedFromShelby?: boolean;
-};
-
-export type UploadResponse = {
-  success: true;
-  file: Omit<StoredFile, "id" | "uploadedAt">;
+  provider: "shelby-s3";
 };
