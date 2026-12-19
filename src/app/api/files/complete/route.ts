@@ -2,10 +2,11 @@ import { HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextRequest, NextResponse } from "next/server";
 import { getBucket, getS3 } from "@/lib/s3";
 import { ensureSchema, getSql } from "@/lib/db";
-import { getSessionAddress } from "@/lib/session";
+import { getSessionAddress, hasValidOrigin } from "@/lib/session";
 
 export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
+  if (!hasValidOrigin(request)) return NextResponse.json({ error: "Invalid origin." }, { status: 403 });
   const owner = await getSessionAddress(request);
   if (!owner) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   try {
