@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ensureSchema, sql } from "@/lib/db";
+import { ensureSchema, getSql } from "@/lib/db";
 import { getSessionAddress } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -8,6 +8,7 @@ export async function GET(request: NextRequest) {
   if (!owner) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   try {
     await ensureSchema();
+    const sql = getSql();
     const rows = await sql`SELECT id, file_name, content_type, size_bytes, object_key, expires_at, created_at
       FROM vault_files WHERE owner_address = ${owner} AND status = 'complete'
       ORDER BY created_at DESC LIMIT 200`;
