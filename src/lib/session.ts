@@ -9,6 +9,11 @@ const secret = () => {
   return new TextEncoder().encode(value);
 };
 
+export function hasValidOrigin(request: NextRequest) {
+  const origin = request.headers.get("origin");
+  return !origin || origin === new URL(request.url).origin;
+}
+
 export async function createSession(address: string) {
   return new SignJWT({ address })
     .setProtectedHeader({ alg: "HS256" })
