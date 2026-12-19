@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useWallet } from "@aptos-labs/wallet-adapter-react";
 import FileList from "@/components/FileList";
 import UploadBox from "@/components/UploadBox";
@@ -15,7 +15,7 @@ export default function Home() {
   const [authenticated, setAuthenticated] = useState(false);
   const [error, setError] = useState<string | undefined>();
 
-  async function loadVault() {
+  const loadVault = useCallback(async () => {
     setReady(false);
     try {
       const sessionResponse = await fetch("/api/auth/session", { cache: "no-store" });
@@ -37,9 +37,9 @@ export default function Home() {
     } finally {
       setReady(true);
     }
-  }
+  }, [connected, walletAddress]);
 
-  useEffect(() => { void loadVault(); }, [connected, walletAddress]);
+  useEffect(() => { void loadVault(); }, [loadVault]);
 
   function addFile(file: StoredFile) {
     setFiles((current) => [file, ...current]);
