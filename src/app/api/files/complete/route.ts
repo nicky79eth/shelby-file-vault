@@ -1,0 +1,27 @@
+import { HeadObjectCommand } from "@aws-sdk/client-s3";
+import { NextRequest, NextResponse } from "next/server";
+import { bucket, s3 } from "@/lib/s3";
+import { ensureSchema, sql } from "@/lib/db";
+import { getSessionAddress } from "@/lib/session";
+
+export const runtime = "nodejs";
+export async function POST(request: NextRequest) {
+  const owner = await getSessionAddress(request);
+  if (!owner) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  try {
+    const { id } = await request.json();
+    if (typeof id !== "string") return NextResponse.json({ error: "Invalid file id." }, { status: 400 });
+    await ensureSchema();
+    const [file] = await sql`SELECT object_key, size_bytes FROM vault_files WHERE id = ${id} AND owner_address = ${owner} AND status = 'pending'`;
+    if (!file) return NextResponse.json({ error: "Upload record not found." }, { status: 404 });
+    const head = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: String(file.object_key) }));
+    if (Number(head.ContentLength) !== Number(file.size_bytes)) {
+      return NextResponse.json({ error: "Uploaded file size does not match." }, { status: 400 });
+    }
+    await sql`UPDATE vault_files SET status = 'complete' WHERE id = ${id} AND owner_address = ${owner}`;
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Upload completion failed:", error);
+    return NextResponse.json({ error: "Could not verify uploaded file." }, { status: 500 });
+  }
+}
