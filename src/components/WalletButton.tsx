@@ -14,11 +14,19 @@ export default function WalletButton() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
+  const walletAddress = account?.address.toString().toLowerCase();
   const supportedWallets = wallets.filter((item) => !["Continue with Google", "Continue with Apple"].includes(item.name));
 
   useEffect(() => {
-    fetch("/api/auth/session").then((r) => r.json()).then((data) => setAuthenticated(Boolean(data.authenticated))).catch(() => setAuthenticated(false));
-  }, []);
+    if (!connected || !walletAddress) {
+      setAuthenticated(false);
+      return;
+    }
+    fetch("/api/auth/session", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data) => setAuthenticated(Boolean(data.authenticated && data.address === walletAddress)))
+      .catch(() => setAuthenticated(false));
+  }, [connected, walletAddress]);
 
   async function signIntoVault() {
     if (!wallet || !account) return;
