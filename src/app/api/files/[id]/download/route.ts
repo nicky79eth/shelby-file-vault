@@ -20,7 +20,7 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       Bucket: getBucket(), Key: String(file.object_key),
       ResponseContentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(String(file.file_name))}`,
     }), { expiresIn: 300 });
-    return NextResponse.json({ url });
+    return NextResponse.json({ url }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Create download URL failed:", error);
     return NextResponse.json({ error: "Could not prepare download." }, { status: 500 });
