@@ -13,7 +13,9 @@ export async function DELETE(request: NextRequest, context: { params: Promise<{ 
     const { id } = await context.params;
     await ensureSchema();
     const sql = getSql();
-    const [file] = await sql`SELECT object_key FROM vault_files WHERE id = ${id} AND owner_address = ${owner} AND status = 'complete'`;
+    const result = await sql`SELECT object_key FROM vault_files WHERE id = ${id} AND owner_address = ${owner} AND status = 'complete'`;
+    const rows = Array.isArray(result) ? result as Array<{ object_key: unknown }> : [];
+    const file = rows[0];
     if (!file) return NextResponse.json({ error: "File not found." }, { status: 404 });
     await getS3().send(new DeleteObjectCommand({ Bucket: getBucket(), Key: String(file.object_key) }));
     await sql`DELETE FROM vault_files WHERE id = ${id} AND owner_address = ${owner}`;
