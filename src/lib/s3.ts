@@ -9,6 +9,9 @@ export function getS3() {
     endpoint: process.env.SHELBY_S3_ENDPOINT!,
     region: process.env.SHELBY_S3_REGION || "default",
     forcePathStyle: true,
+    // Avoid AWS-specific automatic checksum headers on S3-compatible beta endpoints.
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
     credentials: {
       accessKeyId: process.env.SHELBY_S3_ACCESS_KEY_ID!,
       secretAccessKey: process.env.SHELBY_S3_SECRET_ACCESS_KEY!,
