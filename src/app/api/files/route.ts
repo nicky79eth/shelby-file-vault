@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
       uploadedAt: new Date(String(row.created_at)).toISOString(),
       expiresAt: row.expires_at ? new Date(String(row.expires_at)).toISOString() : undefined,
       provider: "shelby-s3" as const,
-    })) });
+    })) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("List files failed:", error);
     return NextResponse.json({ error: "Could not load files." }, { status: 500 });
