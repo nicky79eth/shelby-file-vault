@@ -1,233 +1,75 @@
 "use client";
 
-// Shelby SDK 0.10 lists committed objects through the index client.
-
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useWallet } from "@aptos-labs/wallet-adapter-react";
 import FileList from "@/components/FileList";
 import UploadBox from "@/components/UploadBox";
 import WalletButton from "@/components/WalletButton";
-import { shelbyBrowserClient } from "@/lib/shelby-browser";
-import { SHELBY_EXPLORER_URL } from "@/lib/shelby-network";
 import type { StoredFile } from "@/types/file";
 
-const STORAGE_KEY = "shelby-file-vault:v1";
-
 export default function Home() {
-  const { account, connected } = useWallet();
+  const { connected } = useWallet();
   const [files, setFiles] = useState<StoredFile[]>([]);
   const [ready, setReady] = useState(false);
-  const [remoteBlobs, setRemoteBlobs] = useState<Awaited<
-    ReturnType<typeof shelbyBrowserClient.index.listObjectsByPrefix>
-  >>([]);
-  const [syncLoading, setSyncLoading] = useState(false);
-  const [syncError, setSyncError] = useState<string | undefined>();
-  const walletAddress = account?.address.toString();
+  const [authenticated, setAuthenticated] = useState(false);
+  const [error, setError] = useState<string | undefined>();
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function syncBlobs() {
-      if (!connected || !walletAddress) {
-        setRemoteBlobs([]);
-        setSyncLoading(false);
-        setSyncError(undefined);
+  async function loadVault() {
+    setReady(false);
+    try {
+      const sessionResponse = await fetch("/api/auth/session", { cache: "no-store" });
+      const session = await sessionResponse.json();
+      setAuthenticated(Boolean(session.authenticated));
+      if (!session.authenticated) {
+        setFiles([]);
+        setError(undefined);
         return;
       }
-
-      setSyncLoading(true);
-      setSyncError(undefined);
-
-      try {
-        const blobs = await shelbyBrowserClient.index.listObjectsByPrefix({
-          owner: walletAddress,
-          prefix: "vault/",
-          limit: 100,
-        });
-        if (!cancelled) setRemoteBlobs(blobs);
-      } catch (error) {
-        if (!cancelled) {
-          setRemoteBlobs([]);
-          setSyncError(
-            error instanceof Error ? error.message : "Failed to load Shelby blobs",
-          );
-        }
-      } finally {
-        if (!cancelled) setSyncLoading(false);
-      }
+      const response = await fetch("/api/files", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load your files.");
+      setFiles(data.files as StoredFile[]);
+      setError(undefined);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not load your vault.");
+    } finally {
+      setReady(true);
     }
-
-    void syncBlobs();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [connected, walletAddress]);
-
-  const displayedFiles = useMemo(() => {
-    const localByBlob = new Map(
-      files.map((file) => [
-        `${file.ownerAddress?.toLowerCase()}:${file.blobName}`,
-        file,
-      ]),
-    );
-    const visibleRemoteBlobs =
-      connected && walletAddress ? remoteBlobs : [];
-    const remoteFiles: StoredFile[] = visibleRemoteBlobs.map((blob) => {
-        const ownerAddress = walletAddress ?? "";
-        const blobName = blob.key;
-        const local = localByBlob.get(
-          `${ownerAddress.toLowerCase()}:${blobName}`,
-        );
-        const basename = blobName.split("/").pop() ?? blobName;
-
-        return {
-          id: local?.id ?? `shelby:${ownerAddress}:${blobName}`,
-          name: local?.name ?? basename.replace(/^\d+-\d+-/, ""),
-          size: blob.plaintextSize,
-          type: local?.type ?? inferMimeType(basename),
-          uploadedAt:
-            local?.uploadedAt ??
-            new Date(blob.committedAtMicros / 1000).toISOString(),
-          // Expiration is currently an app-side preference, not an on-chain field.
-          expiresAt: local?.expiresAt,
-          blobName,
-          ownerAddress,
-          provider: "shelby",
-          syncedFromShelby: !local,
-        };
-      });
-    const remoteKeys = new Set(
-      remoteFiles.map(
-        (file) => `${file.ownerAddress?.toLowerCase()}:${file.blobName}`,
-      ),
-    );
-    const localOnly = files.filter(
-      (file) =>
-        !remoteKeys.has(
-          `${file.ownerAddress?.toLowerCase()}:${file.blobName}`,
-        ),
-    );
-
-    return [...remoteFiles, ...localOnly].sort(
-      (a, b) =>
-        new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime(),
-    );
-  }, [connected, files, remoteBlobs, walletAddress]);
-
-  useEffect(() => {
-    const frame = window.requestAnimationFrame(() => {
-      try {
-        const saved = window.localStorage.getItem(STORAGE_KEY);
-        if (saved) setFiles(JSON.parse(saved) as StoredFile[]);
-      } catch {
-        window.localStorage.removeItem(STORAGE_KEY);
-      } finally {
-        setReady(true);
-      }
-    });
-
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
-
-  function persist(next: StoredFile[]) {
-    setFiles(next);
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   }
+
+  useEffect(() => { void loadVault(); }, []);
 
   function addFile(file: StoredFile) {
-    persist([file, ...files]);
+    setFiles((current) => [file, ...current]);
   }
-
   function removeFile(id: string) {
-    persist(files.filter((file) => file.id !== id));
+    setFiles((current) => current.filter((file) => file.id !== id));
   }
 
   return (
     <main>
       <nav className="nav-shell">
-        <a className="brand" href="#" aria-label="Shelby File Vault home">
-          <span className="brand-glyph" aria-hidden="true" />
-          <span>Shelby File <b>Vault</b></span>
-        </a>
-        <div className="nav-right">
-          <span className="network-chip"><span /> ShelbyNet</span>
-          <WalletButton />
-        </div>
+        <a className="brand" href="#" aria-label="Shelby File Vault home"><span className="brand-glyph" aria-hidden="true" /><span>Shelby File <b>Vault</b></span></a>
+        <div className="nav-right"><span className="network-chip"><span /> Shelby S3 Beta</span><WalletButton /></div>
       </nav>
-
       <div className="page-shell">
         <header className="hero">
-          <div className="hero-copy">
-            <span className="hero-label">DECENTRALIZED HOT STORAGE</span>
-            <h1>Your files.<br /><em>Built to outlast.</em></h1>
-            <p>
-              Upload, track, and retrieve digital assets through Shelby&apos;s
-              high-performance decentralized storage network.
-            </p>
-          </div>
-          <div className="hero-visual" aria-hidden="true">
-            <div className="orb orb-one" />
-            <div className="orb orb-two" />
-            <div className="vault-core">
-              <span>◇</span>
-              <small>VAULT</small>
-            </div>
-          </div>
+          <div className="hero-copy"><span className="hero-label">PRIVATE OBJECT STORAGE</span><h1>Your files.<br /><em>Yours to control.</em></h1>
+            <p>Store, manage, and retrieve your files through Shelby&apos;s S3-compatible storage. Wallet-based access keeps each vault private to its owner.</p></div>
+          <div className="hero-visual" aria-hidden="true"><div className="orb orb-one" /><div className="orb orb-two" /><div className="vault-core"><span>◇</span><small>VAULT</small></div></div>
         </header>
-
-        <div className="stats-strip">
-          <div><span>Storage</span><strong>Decentralized</strong></div>
-          <div><span>Metadata</span><strong>Private to browser</strong></div>
-          <div><span>Retrieval</span><strong>Direct &amp; verifiable</strong></div>
-        </div>
-
+        <div className="stats-strip"><div><span>Storage</span><strong>Shelby S3 Beta</strong></div><div><span>Ownership</span><strong>Wallet authenticated</strong></div><div><span>Metadata</span><strong>Neon PostgreSQL</strong></div></div>
         <div className="content-grid">
           <UploadBox onUploaded={addFile} />
-          {ready ? (
-            <FileList
-              files={displayedFiles}
-              onRemove={removeFile}
-              syncing={syncLoading}
-              syncError={syncError}
-            />
-          ) : (
-            <section className="panel loading">Opening your vault…</section>
-          )}
+          {ready ? authenticated ? <FileList files={files} onRemove={removeFile} syncError={error} /> :
+            <section className="panel files-panel empty-state"><strong>{connected ? "Verify your wallet to open your vault." : "Connect your Aptos wallet to continue."}</strong><p>After connecting, press Verify in the top-right corner. Petra supports the Aptos sign-in flow.</p>{error ? <p>{error}</p> : null}</section>
+            : <section className="panel loading">Opening your vault…</section>}
         </div>
       </div>
-
-      <footer className="site-footer">
-        <div>
-          <strong>Shelby File Vault</strong>
-          <span>Built for Shelby · Infra / Tooling · ShelbyNet</span>
-        </div>
-        <nav aria-label="Project links">
-          <a href="https://github.com/nicky79eth/shelby-file-vault" target="_blank" rel="noreferrer">GitHub ↗</a>
-          <a href={SHELBY_EXPLORER_URL} target="_blank" rel="noreferrer">Explorer ↗</a>
-          <a href="https://docs.shelby.xyz" target="_blank" rel="noreferrer">Docs ↗</a>
-        </nav>
-        <p>ShelbyNet is a prototype network. Data may be reset and should not be treated as permanent production storage.</p>
+      <footer className="site-footer"><div><strong>Shelby File Vault</strong><span>Built on Shelby S3 Beta · Neon · Aptos</span></div>
+        <nav aria-label="Project links"><a href="https://github.com/nicky79eth/shelby-file-vault" target="_blank" rel="noreferrer">GitHub ↗</a><a href="https://docs.shelby.xyz" target="_blank" rel="noreferrer">Shelby Docs ↗</a><a href="https://neon.com/docs" target="_blank" rel="noreferrer">Neon Docs ↗</a></nav>
+        <p>Beta storage is subject to Shelby&apos;s beta availability and data-retention terms. Expiration dates in this app are reminders, not automatic deletion.</p>
       </footer>
     </main>
   );
-}
-
-function inferMimeType(name: string): string {
-  const extension = name.split(".").pop()?.toLowerCase();
-  const types: Record<string, string> = {
-    jpg: "image/jpeg",
-    jpeg: "image/jpeg",
-    png: "image/png",
-    gif: "image/gif",
-    webp: "image/webp",
-    svg: "image/svg+xml",
-    mp4: "video/mp4",
-    webm: "video/webm",
-    pdf: "application/pdf",
-    txt: "text/plain",
-    json: "application/json",
-  };
-
-  return types[extension ?? ""] ?? "application/octet-stream";
 }
