@@ -1,0 +1,23 @@
+import { DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { NextRequest, NextResponse } from "next/server";
+import { bucket, s3 } from "@/lib/s3";
+import { ensureSchema, sql } from "@/lib/db";
+import { getSessionAddress } from "@/lib/session";
+
+export const runtime = "nodejs";
+export async function DELETE(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+  const owner = await getSessionAddress(request);
+  if (!owner) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  try {
+    const { id } = await context.params;
+    await ensureSchema();
+    const [file] = await sql`SELECT object_key FROM vault_files WHERE id = ${id} AND owner_address = ${owner} AND status = 'complete'`;
+    if (!file) return NextResponse.json({ error: "File not found." }, { status: 404 });
+    await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: String(file.object_key) }));
+    await sql`DELETE FROM vault_files WHERE id = ${id} AND owner_address = ${owner}`;
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Delete file failed:", error);
+    return NextResponse.json({ error: "Could not delete file." }, { status: 500 });
+  }
+}
